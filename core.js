@@ -79,7 +79,7 @@ export function combos(rules, chain, programs, payments, now = new Date(), baske
   const day = now.getDate();
   const value = (id) => (id && valuation[id] != null ? valuation[id] : 1);
   const paymentsById = Object.fromEntries((rules.payments || []).map((p) => [p.id, p]));
-  const pointOpts = (chain.points || []).filter((p) => programs.has(p.program)).concat([null]);
+  const pointOpts = (chain.points || []).filter((p) => programs.has(p.program) && (!p.until || today <= p.until)).concat([null]);
   const payList = payRules(rules, chain, today).filter((q) => payments.has(q.payment));
   const payOpts = payList.length ? payList : [null];
   const out = [];
