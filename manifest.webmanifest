@@ -1,0 +1,26 @@
+{
+ "name": "Konbinience",
+ "short_name": "Konbinience",
+ "display": "standalone",
+ "background_color": "#f6f7f5",
+ "theme_color": "#1B5E20",
+ "lang": "en",
+ "description": "Which point card to show, and how to pay, at the store you're in.",
+ "icons": [
+  {
+   "src": "icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml"
+  },
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}
