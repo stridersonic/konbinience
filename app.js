@@ -2,7 +2,7 @@
 // Cards arrive encrypted in the link after "#"; the code unlocks them on this device only.
 import {
   CATEGORY_LABELS, acceptedCards, cellsAround, combos, confidentPick, decodeTile, decryptPack, nearest, storeEnglish,
-} from './core.js?v=202612090136';
+} from './core.js?v=202612091131';
 
 const view = document.getElementById('view');
 const KEY_PACK = 'kn_pack';
