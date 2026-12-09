@@ -2,23 +2,29 @@
 // Cards arrive encrypted in the link after "#"; the code unlocks them on this device only.
 import {
   CATEGORY_LABELS, cellsAround, combos, confidentPick, decodeTile, decryptPack, nearest,
-} from './core.js?v=202612081831';
+} from './core.js?v=202612081834';
 
 const view = document.getElementById('view');
 const KEY_PACK = 'kn_pack';
 const KEY_PAYS = 'kn_pays';
+const KEY_LINK = 'kn_link'; // the link the stored cards came from, so a newer link asks for its code
 const DEFAULT_PAYS = ['cash', 'suica'];
 
 const state = {
   rules: null,
   pack: load(KEY_PACK, null),
   pays: load(KEY_PAYS, null),
-  token: location.hash.startsWith('#k1.') ? location.hash.slice(1) : null,
+  token: linkToken(),
+  packLink: load(KEY_LINK, null),
   tiles: new Map(),
   nearby: [],
   accuracy: 0,
   chosenProgram: null,
 };
+
+function linkToken() {
+  return location.hash.startsWith('#k1.') ? location.hash.slice(1) : null;
+}
 
 function load(key, fallback) {
   try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch { return fallback; }
@@ -44,6 +50,11 @@ async function start() {
   document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.go === 'settings') showSettings(); else home();
   }));
+  // A link opened while the page is already showing only changes the hash.
+  window.addEventListener('hashchange', () => {
+    const t = linkToken();
+    if (t && t !== state.token) { state.token = t; home(); }
+  });
   try {
     state.rules = await (await fetch('rules.json', { cache: 'no-cache' })).json();
   } catch {
@@ -55,6 +66,9 @@ async function start() {
 
 function home() {
   if (!state.pack) return state.token ? showUnlock() : showNoLink();
+  // Cards are stored, but this is a different link (e.g. updated cards): ask for its code.
+  // Cards saved before links were remembered (packLink null) count as this link.
+  if (state.token && state.packLink && state.token !== state.packLink) return showUnlock('', true);
   if (!state.pays) return showSettings(true);
   locate();
 }
@@ -70,7 +84,7 @@ function showNoLink() {
     </div>`);
 }
 
-function showUnlock(error = '') {
+function showUnlock(error = '', replacing = false) {
   render(`
     <h1>Unlock the cards</h1>
     <div class="card">
@@ -81,10 +95,17 @@ function showUnlock(error = '') {
         <p class="warn small" id="err">${esc(error)}</p>
         <button class="btn block" id="go" type="submit">Unlock</button>
       </form>
+      ${replacing ? `<p class="muted small">This is a new link. Its cards replace the ones on this phone (${esc(state.pack.label || 'earlier link')}).</p>
+      <button class="btn secondary block" id="keep" type="button">Keep the cards I have</button>` : ''}
       <p class="muted small">Tip: in Safari tap Share › Add to Home Screen. Opening it from the Home Screen asks for the code once more.</p>
     </div>`);
   const code = document.getElementById('code');
   code.focus();
+  document.getElementById('keep')?.addEventListener('click', () => {
+    state.token = null;
+    history.replaceState(null, '', location.pathname + location.search);
+    home();
+  });
   code.addEventListener('input', () => {
     const raw = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
     code.value = raw.length > 4 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw;
@@ -99,9 +120,11 @@ function showUnlock(error = '') {
       if (!pack || !Array.isArray(pack.cards)) throw new Error('bad');
       state.pack = pack;
       save(KEY_PACK, pack);
+      state.packLink = state.token;
+      save(KEY_LINK, state.token);
       home();
     } catch (err) {
-      showUnlock(err?.message === 'not-a-card-link' ? 'This link isn’t a Konbinience card link.' : 'That code didn’t work. Check it and try again.');
+      showUnlock(err?.message === 'not-a-card-link' ? 'This link isn’t a Konbinience card link.' : 'That code didn’t work. Check it and try again.', replacing);
     }
   });
 }
@@ -262,6 +285,8 @@ function showSettings(first = false) {
   document.getElementById('forget')?.addEventListener('click', () => {
     if (!confirm('Remove the shared cards from this phone? You’ll need the link and code again.')) return;
     localStorage.removeItem(KEY_PACK);
+    localStorage.removeItem(KEY_LINK);
+    state.packLink = null;
     state.pack = null;
     home();
   });
