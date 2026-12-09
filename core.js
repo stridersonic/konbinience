@@ -143,7 +143,23 @@ export function confidentPick(list, accuracy = 0) {
 }
 
 /** Tile file -> stores. Format: {"c":[chain ids], "s":[[chainIndex, lat, lon, name], ...]} */
+/** "FamilyMart · Shinjuku Sanchome": the chain's English name plus the branch in romaji. */
+export function storeEnglish(chain, en) {
+  return [chain?.name, en].filter(Boolean).join(' · ');
+}
+
+/** Point cards a chain takes today, best rate first, one rule per card. */
+export function acceptedCards(chain, now = new Date()) {
+  const today = localIso(now);
+  const seen = new Set();
+  return (chain.points || [])
+    .filter((p) => !p.until || today <= p.until)
+    .sort((a, b) => b.rate - a.rate)
+    .filter((p) => !seen.has(p.program) && seen.add(p.program));
+}
+
 export function decodeTile(json) {
   const chains = json.c || [];
-  return (json.s || []).map(([ci, lat, lon, name]) => ({ chain: chains[ci], lat, lon, name }));
+  // en: the branch in romaji ("Shinjuku Sanchome"), when the store map has one.
+  return (json.s || []).map(([ci, lat, lon, name, en = '']) => ({ chain: chains[ci], lat, lon, name, en }));
 }

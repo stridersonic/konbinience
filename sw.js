@@ -1,5 +1,5 @@
 // Offline support: serve from cache, refresh in the background. The "#..." card link never reaches here.
-const CACHE = 'konbinience-202612081834';
+const CACHE = 'konbinience-202612090136';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', 'index.html', 'rules.json', 'icon.svg'])).then(() => self.skipWaiting()));

@@ -1,8 +1,8 @@
 // Konbinience web app for people who shop on someone's behalf.
 // Cards arrive encrypted in the link after "#"; the code unlocks them on this device only.
 import {
-  CATEGORY_LABELS, cellsAround, combos, confidentPick, decodeTile, decryptPack, nearest,
-} from './core.js?v=202612081834';
+  CATEGORY_LABELS, acceptedCards, cellsAround, combos, confidentPick, decodeTile, decryptPack, nearest, storeEnglish,
+} from './core.js?v=202612090136';
 
 const view = document.getElementById('view');
 const KEY_PACK = 'kn_pack';
@@ -151,7 +151,7 @@ function locate() {
     const tiles = await Promise.all(cellsAround(lat, lon).map(loadTile));
     state.nearby = nearest(tiles.flat(), lat, lon, 8, Math.max(300, accuracy || 0));
     const pick = confidentPick(state.nearby, accuracy);
-    if (pick) showStore(pick.chain, pick.name);
+    if (pick) showStore(pick.chain, pick.name, pick.en);
     else showPicker(state.nearby.length ? 'Several stores are close by. Which one are you in?' : 'No tracked store within 300 m. Pick the chain yourself.');
   }, (err) => {
     const msg = err.code === 1
@@ -166,7 +166,7 @@ function showPicker(message = '') {
   const near = state.nearby.map((s, i) => {
     const c = byId(chains, s.chain);
     return `<li><button data-near="${i}"><span class="dot" style="background:${esc(c?.color || '#888')}"></span>
-      <span class="grow">${esc(s.name || c?.name_ja || c?.name)}</span><span class="dist">${Math.round(s.d)} m</span></button></li>`;
+      <span class="grow">${esc(storeEnglish(c, s.en) || s.name)}<br><span class="muted small">${esc(s.name || c?.name_ja || '')}</span></span><span class="dist">${Math.round(s.d)} m</span></button></li>`;
   }).join('');
   render(`
     <h1>Which store are you in?</h1>
@@ -177,7 +177,7 @@ function showPicker(message = '') {
     <div id="chains"></div>`);
   view.querySelectorAll('[data-near]').forEach((b) => b.addEventListener('click', () => {
     const s = state.nearby[Number(b.dataset.near)];
-    showStore(s.chain, s.name);
+    showStore(s.chain, s.name, s.en);
   }));
   document.getElementById('retry').addEventListener('click', locate);
   const q = document.getElementById('q');
@@ -189,8 +189,8 @@ function showPicker(message = '') {
     document.getElementById('chains').innerHTML = Object.keys(CATEGORY_LABELS).filter((k) => groups[k]).map((k) => `
       <div class="cat">${esc(CATEGORY_LABELS[k])}</div>
       <ul class="list">${groups[k].map((c) => `<li><button data-chain="${esc(c.id)}"><span class="dot" style="background:${esc(c.color || '#888')}"></span>
-        <span class="grow">${esc(c.name_ja || c.name)} <span class="muted">${esc(c.name)}</span></span></button></li>`).join('')}</ul>`).join('');
-    document.querySelectorAll('[data-chain]').forEach((b) => b.addEventListener('click', () => showStore(b.dataset.chain, null)));
+        <span class="grow">${esc(c.name)} <span class="muted">${esc(c.name_ja && c.name_ja !== c.name ? c.name_ja : '')}</span></span></button></li>`).join('')}</ul>`).join('');
+    document.querySelectorAll('[data-chain]').forEach((b) => b.addEventListener('click', () => showStore(b.dataset.chain, null, null)));
   };
   q.addEventListener('input', draw);
   draw();
@@ -198,7 +198,18 @@ function showPicker(message = '') {
 
 // ---- the store card ---------------------------------------------------------------------------------
 
-function showStore(chainId, storeName) {
+/** None of the shared cards earns here: say which cards would, so they can be added to the link. */
+function noCardHere(rules, chain, whose) {
+  const progs = acceptedCards(chain).map((p) => byId(rules.programs, p.program) || { id: p.program, name: p.program });
+  if (!progs.length) return '<p>This store has no point card. Just pay.</p>';
+  // A code that changes each time (7-Eleven app) can't travel in a link.
+  const names = progs.map((p) => (p.dynamic_barcode ? `${p.name} (only in its own app)` : p.name));
+  const shareable = progs.some((p) => !p.dynamic_barcode);
+  return `<p>None of ${whose} point cards earn here. Just pay.</p>
+    <p class="muted small">Cards that earn here: ${esc(names.join(', '))}.${shareable ? ' Ask for a new link with one of them.' : ''}</p>`;
+}
+
+function showStore(chainId, storeName, storeEn) {
   const { rules, pack } = state;
   const chain = byId(rules.chains, chainId);
   if (!chain) return showPicker();
@@ -220,7 +231,7 @@ function showStore(chainId, storeName) {
 
   render(`
     <div class="store-head" style="background:${esc(chain.color || '#1b5e20')}">
-      <div><div class="name">${esc(chain.name_ja || chain.name)}</div><div class="sub">${esc(storeName || chain.name)}</div></div>
+      <div><div class="name">${esc(chain.name)}</div>${storeEn ? `<div class="sub"><b>${esc(storeEn)}</b></div>` : ''}<div class="sub">${esc(storeName || chain.name_ja || chain.name)}</div></div>
       <div class="pct">≈ ${pct(pick.total)}</div>
     </div>
 
@@ -231,7 +242,7 @@ function showStore(chainId, storeName) {
       ${barcode}
       ${point.note ? `<p class="muted small">${esc(point.note)}</p>` : ''}
       ${usable.length > 1 ? `<div class="chips">${usable.map((u) => `<button class="chip" data-prog="${esc(u.program)}" aria-pressed="${u.program === point.program}">${esc(byId(rules.programs, u.program)?.name || u.program)}</button>`).join('')}</div>` : ''}
-    ` : `<p>None of ${whose} point cards earn here. Just pay.</p>`}
+    ` : noCardHere(rules, chain, whose)}
 
     <div class="step">② Then pay with</div>
     ${pick.pay ? `
@@ -252,7 +263,7 @@ function showStore(chainId, storeName) {
 
   view.querySelectorAll('[data-prog]').forEach((b) => b.addEventListener('click', () => {
     state.chosenProgram = b.dataset.prog;
-    showStore(chainId, storeName);
+    showStore(chainId, storeName, storeEn);
   }));
   view.querySelector('[data-go2]')?.addEventListener('click', () => showSettings());
   document.getElementById('wrong').addEventListener('click', () => showPicker());
