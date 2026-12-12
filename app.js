@@ -2,7 +2,7 @@
 // Cards arrive encrypted in the link after "#"; the code unlocks them on this device only.
 import {
   CATEGORY_LABELS, acceptedCards, cellsAround, combos, confidentPick, decodeTile, decryptPack, nearest, storeEnglish,
-} from './core.js?v=202612091131';
+} from './core.js?v=202612120451';
 
 const view = document.getElementById('view');
 const KEY_PACK = 'kn_pack';
@@ -213,7 +213,9 @@ function showStore(chainId, storeName, storeEn) {
   const { rules, pack } = state;
   const chain = byId(rules.chains, chainId);
   if (!chain) return showPicker();
-  const cards = new Map(pack.cards.map((c) => [c.program, c]));
+  // A card whose code renews every few minutes (an app barcode) went stale the moment it was copied into a link:
+  // leave it out rather than show a code the register rejects as expired.
+  const cards = new Map(pack.cards.filter((c) => !byId(rules.programs, c.program)?.dynamic_barcode).map((c) => [c.program, c]));
   const ranked = combos(rules, chain, new Set(cards.keys()), new Set(state.pays || DEFAULT_PAYS));
   const usable = [...new Map(ranked.filter((c) => c.point).map((c) => [c.point.program, c.point])).values()];
   const pick = ranked.find((c) => c.point?.program === state.chosenProgram) || ranked[0];
